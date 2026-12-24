@@ -1,0 +1,576 @@
+\documentclass[aspectratio=169, 10pt]{beamer}
+
+% Theme & Styling
+\usetheme{Madrid}
+\usecolortheme{beaver}
+
+% Typography & Math
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath, amssymb, amsfonts}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage{hyperref}
+\usepackage{multicol}
+
+% Custom Color Palette (Academic Navy, Crimson & Slate)
+\definecolor{primaryblue}{RGB}{24, 43, 73}
+\definecolor{darkred}{RGB}{163, 0, 0}
+\definecolor{accentblue}{RGB}{41, 128, 185}
+\definecolor{cardbg}{RGB}{245, 247, 250}
+\definecolor{softgreen}{RGB}{46, 125, 50}
+
+\setbeamercolor{palette primary}{bg=primaryblue, fg=white}
+\setbeamercolor{palette secondary}{bg=primaryblue!85, fg=white}
+\setbeamercolor{palette tertiary}{bg=primaryblue!70, fg=white}
+\setbeamercolor{structure}{fg=primaryblue}
+\setbeamercolor{titlelike}{parent=structure}
+\setbeamercolor{block title}{bg=primaryblue, fg=white}
+\setbeamercolor{block body}{bg=cardbg, fg=black}
+\setbeamercolor{alerted text}{fg=darkred}
+
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+
+% Title Information
+\title[\textbf{Fashion-MNIST Classification \& Analysis}]{\textbf{Fashion-MNIST Classification \& Analysis}}
+\subtitle{Dimensionality Reduction, Geometric Decision Surfaces, and Non-Linear Kernel Benchmarks}
+\author[Rahul Pandit et al.]{
+  \texorpdfstring{
+    \begin{tabular}{ccc}
+      \textbf{Rahul Pandit} & \textbf{Harsh Maurya} & \textbf{Smarak Patel} \\
+      {\scriptsize (BSD-DH-2420)} & {\scriptsize (BSD-DH-2413)} & {\scriptsize (BSD-DH-24220)} \\[0.2cm]
+      \multicolumn{3}{c}{
+        \begin{tabular}{cc}
+          \textbf{Kanishk Bhuradiya} & \textbf{Ansh Sarraf} \\
+          {\scriptsize (BSD-DH-2414)} & {\scriptsize (BSD-DH-2406)}
+        \end{tabular}
+      }
+    \end{tabular}
+  }{Rahul Pandit, Harsh Maurya, Smarak Patel, Kanishk Bhuradiya, Ansh Sarraf}
+}
+\institute[\textbf{Statistical Learning Project}]{\large Statistical Learning Project}
+\date{\today}
+
+\begin{document}
+
+% -----------------------------------------------------------------------------
+% SLIDE 1: Title Slide
+% -----------------------------------------------------------------------------
+\begin{frame}
+  \titlepage
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 2: Table of Contents / Executive Summary
+% -----------------------------------------------------------------------------
+\begin{frame}{Project Roadmap \& Table of Contents}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{\textbf{Part I: Foundations \& Representation}}
+        \begin{itemize}
+          \item Problem Formulation \& Dataset Architecture
+          \item Visual Class Distribution \& 50.2\% Sparsity
+          \item Unsupervised PCA Eigendecomposition
+          \item Scree Plot \& 90\% Cumulative Energy Spectrum
+          \item Physical Interpretation of "Eigen-clothing"
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{\textbf{Part II: Supervised Learning \& Geometry}}
+        \begin{itemize}
+          \item Low-Rank Manifold Geometry (PC1 vs. PC2)
+          \item Linear vs. Non-Linear Decision Theory
+          \item Maximum-Margin Kernel Models (Linear, RBF, Poly)
+          \item Ensemble Methods (Random Forest \& XGBoost)
+          \item 2D Decision Surface Topologies
+          \item Full Benchmark Results \& Error Diagnostics
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 3: Problem Formulation
+% -----------------------------------------------------------------------------
+\begin{frame}{1. Problem Formulation \& The Curse of Dimensionality}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      \textbf{Mathematical Objective:}
+      \begin{itemize}
+        \item Learn a multi-class mapping $f: \mathcal{X} \rightarrow \mathcal{Y}$ where:
+        $$\mathcal{X} \subset \mathbb{R}^{p}, \quad p = 28 \times 28 = 784 \text{ pixel intensities}$$
+        $$\mathcal{Y} \in \{0, 1, \dots, 9\} \quad (K = 10 \text{ clothing categories})$$
+        \item Training size: $N_{\text{train}} = 60{,}000$ images; Test: $N_{\text{test}} = 10{,}000$ images.
+        \item Balanced class prior: $P(Y = k) = 0.10 \quad \forall k$.
+      \end{itemize}
+      \vskip 0.2cm
+      \textbf{Structural Complexity:}
+      \begin{itemize}
+        \item Highly overlapping feature manifolds across upper-body classes.
+        \item Textural and boundary subtleties (collars, sleeves, buttons).
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \begin{block}{\textbf{Statistical Properties of $\mathbf{X}$}}
+        \begin{itemize}
+          \item Pixel values normalized: $x_{ij} \in [0, 1]$.
+          \item Mean pixel intensity: $\mu = 72.96 / 255 \approx 0.286$.
+          \item \textbf{50.2\% of entries are exact zeros} (background sparsity).
+          \item High correlation across adjacent pixels $\implies$ immense collinear redundancy.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 4: Class Catalog & Visual Grid
+% -----------------------------------------------------------------------------
+\begin{frame}{2. Visual Inspection Across the 10 Categories}
+  \begin{columns}[c]
+    \begin{column}{0.45\textwidth}
+      \centering
+      \includegraphics[width=\textwidth, height=0.78\textheight, keepaspectratio]{fashion_mnist_sample_grid.png}
+    \end{column}
+    \begin{column}{0.52\textwidth}
+      \textbf{Category Taxonomy \& Semantic Groups:}
+      \vskip 0.1cm
+      \begin{enumerate}
+        \setcounter{enumi}{-1}
+        \item \textbf{T-shirt/top} \quad \textit{(Torso group)}
+        \item \textbf{Trouser} \quad \textit{(Elongated leg group)}
+        \item \textbf{Pullover} \quad \textit{(Dense torso group)}
+        \item \textbf{Dress} \quad \textit{(Elongated torso group)}
+        \item \textbf{Coat} \quad \textit{(Open/buttoned lapel group)}
+        \item \textbf{Sandal} \quad \textit{(Open footwear)}
+        \item \textbf{Shirt} \quad \textit{(Collared/sleeved group)}
+        \item \textbf{Sneaker} \quad \textit{(Low-top athletic footwear)}
+        \item \textbf{Bag} \quad \textit{(Compact object group)}
+        \item \textbf{Ankle boot} \quad \textit{(High-top footwear)}
+      \end{enumerate}
+      \vskip 0.1cm
+      \small{\textbf{Core Challenge:} High geometric overlap between classes $\{0, 2, 4, 6\}$ (Upper-body garments).}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 5: Unsupervised Dimensionality Reduction: PCA Theory
+% -----------------------------------------------------------------------------
+\begin{frame}{3. Unsupervised Dimensionality Reduction: PCA Theory}
+  \begin{block}{\textbf{Mathematical Formulation of Sample Covariance}}
+    Given zero-centered design matrix $\tilde{\mathbf{X}} = \mathbf{X} - \mathbf{1}\boldsymbol{\mu}^T \in \mathbb{R}^{N \times p}$:
+    $$\boldsymbol{\Sigma} = \frac{1}{N - 1} \tilde{\mathbf{X}}^T \tilde{\mathbf{X}} \in \mathbb{R}^{784 \times 784}$$
+  \end{block}
+  \vskip 0.2cm
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \textbf{Spectral Eigendecomposition:}
+      $$\boldsymbol{\Sigma} \mathbf{v}_j = \lambda_j \mathbf{v}_j, \quad \lambda_1 \ge \lambda_2 \ge \dots \ge \lambda_p \ge 0$$
+      \begin{itemize}
+        \item $\mathbf{v}_j \in \mathbb{R}^{784}$ forms an orthonormal basis.
+        \item $\lambda_j$ measures the variance preserved along direction $\mathbf{v}_j$.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{Low-Rank Linear Projection:}
+      $$\mathbf{Z} = \tilde{\mathbf{X}} \mathbf{V}_k \in \mathbb{R}^{N \times k}, \quad k \ll 784$$
+      \begin{itemize}
+        \item Minimizes reconstruction error:
+        $$\min_{\mathbf{V}_k} \|\tilde{\mathbf{X}} - \mathbf{Z}\mathbf{V}_k^T\|_F^2$$
+        \item De-correlates input features ($\text{Cov}(\mathbf{Z}) = \boldsymbol{\Lambda}_k$).
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 6: Scree Plot & Explained Variance
+% -----------------------------------------------------------------------------
+\begin{frame}{4. The Eigenvalue Spectrum \& Dimensionality Thresholds}
+  \begin{columns}[c]
+    \begin{column}{0.58\textwidth}
+      \centering
+      \includegraphics[width=\textwidth, height=0.72\textheight, keepaspectratio]{fashion_mnist_scree_plot.png}
+    \end{column}
+    \begin{column}{0.40\textwidth}
+      \textbf{Cumulative Energy Thresholds:}
+      \vskip 0.2cm
+      \begin{tabular}{lcc}
+        \toprule
+        \textbf{Energy Target} & \textbf{PCs ($k$)} & \textbf{Compression} \\
+        \midrule
+        80\% Variance & $k = 24$ & 96.9\% \\
+        \textbf{90\% Variance} & $\mathbf{k = 84}$ & \textbf{89.3\%} \\
+        95\% Variance & $k = 187$ & 76.1\% \\
+        Full Dimension & $p = 784$ & 0.0\% \\
+        \bottomrule
+      \end{tabular}
+      \vskip 0.3cm
+      \small{\textbf{Key Finding:} The top 2 PCs explain \textbf{46.74\%} of variance. 700 dimensions are largely redundant background noise.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 7: Physical Meaning of "Eigen-clothing"
+% -----------------------------------------------------------------------------
+\begin{frame}{5. Physical Interpretation of the Eigen-clothing Components}
+  \begin{columns}[c]
+    \begin{column}{0.62\textwidth}
+      \centering
+      \includegraphics[width=\textwidth, height=0.72\textheight, keepaspectratio]{fashion_mnist_eigen_clothing.png}
+    \end{column}
+    \begin{column}{0.36\textwidth}
+      \textbf{What Each Vector Encodes:}
+      \begin{itemize}
+        \item \textbf{Mean Image $\boldsymbol{\mu}$:} Blurry average torso/sleeve silhouette.
+        \item \textbf{PC1 (29.0\%):} \textbf{Upper vs. Lower Body}. Strong positive weights on sleeves/neck; strong negative weights on shoe soles.
+        \item \textbf{PC2 (17.7\%):} \textbf{Aspect Ratio}. Tall vertical mass (trousers, dresses) vs. wide mass.
+        \item \textbf{PC3 (6.0\%):} \textbf{Sleeve Density}. Long-sleeve coats vs. sleeveless tops.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 8: 2D Manifold Projection
+% -----------------------------------------------------------------------------
+\begin{frame}{6. Low-Dimensional Geometric Manifold (PC1 vs. PC2)}
+  \begin{columns}[c]
+    \begin{column}{0.58\textwidth}
+      \centering
+      \includegraphics[width=\textwidth, height=0.74\textheight, keepaspectratio]{fashion_mnist_pca_2d_clusters.png}
+    \end{column}
+    \begin{column}{0.40\textwidth}
+      \textbf{Geometric Observations:}
+      \begin{itemize}
+        \item \textbf{Footwear Isolation ($PC_1 < 0$):} Sandals, Sneakers, and Ankle boots form a segregated macro-cluster.
+        \item \textbf{Elongated Garments ($PC_2 \gg 0$):} Trousers and Dresses cleanly separate along the vertical aspect axis.
+        \item \textbf{The Overlap Zone ($PC_1 > 0$):} T-shirts, Shirts, Pullovers, and Coats collide in the top-right quadrant $\implies$ \textbf{Linear boundaries cannot resolve this}.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 9: Methodology & Model Taxonomy
+% -----------------------------------------------------------------------------
+\begin{frame}{7. Supervised Learning Methodology: Model Taxonomy}
+  \begin{table}[h]
+    \centering
+    \small
+    \begin{tabular}{llll}
+      \toprule
+      \textbf{Model Family} & \textbf{Algorithm} & \textbf{Loss / Objective} & \textbf{Capacity} \\
+      \midrule
+      \textbf{Linear Discriminative} & Multinomial Logistic & Cross-Entropy (Softmax) & Linear Hyperplane \\
+      \textbf{Max-Margin Linear} & Linear SVM & Soft-Margin Hinge Loss & Linear Hyperplane \\
+      \textbf{Kernel (Global Curve)} & Polynomial SVM ($d=3$) & Dual Quadratic Program & Global Non-Linear \\
+      \textbf{Kernel (Local Radial)} & RBF Kernel SVM & RKHS Inner Product & Local Non-Linear \\
+      \textbf{Bagging Ensemble} & Random Forest & Gini Impurity (100 Trees) & Axis-Aligned Steps \\
+      \textbf{Boosting Ensemble} & XGBoost & Second-Order Log-Loss & Sequential Steps \\
+      \bottomrule
+    \end{tabular}
+  \end{table}
+  \vskip 0.2cm
+  \begin{block}{\textbf{Standardized Pipeline Protocol}}
+    All 6 models are trained on the full \textbf{84 PCA components} ($N_{\text{train}} = 60{,}000$) and evaluated on the full $N_{\text{test}} = 10{,}000$ test images, ensuring unbiased and reproducible benchmarks.
+  \end{block}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 10: Linear Baselines (Softmax & Linear SVM)
+% -----------------------------------------------------------------------------
+\begin{frame}{8. Linear Classifiers: Softmax vs. Linear SVM}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{\textbf{Multinomial Logistic Regression}}
+        $$\hat{P}(Y = k \mid \mathbf{z}) = \frac{e^{\mathbf{w}_k^T \mathbf{z} + b_k}}{\sum_{j=1}^{10} e^{\mathbf{w}_j^T \mathbf{z} + b_j}}$$
+        \begin{itemize}
+          \item Minimizes cross-entropy loss.
+          \item Calibrated posterior class probabilities.
+          \item \textbf{Test Accuracy: 85.17\%}
+          \item Fit time: \textbf{11.15s}
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{\textbf{Linear Support Vector Machine}}
+        $$\min_{\mathbf{w}_k, \xi_i} \frac{1}{2}\|\mathbf{w}_k\|_2^2 + C \sum_{i=1}^N \xi_i^{(k)}$$
+        \begin{itemize}
+          \item Maximizes margin via hinge loss.
+          \item Coordinate descent LIBLINEAR solver.
+          \item \textbf{Test Accuracy: 84.34\%}
+          \item Fit time: \textbf{21.91s}
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vskip 0.3cm
+  \textbf{Linear Limitation:} Both linear classifiers plateau at $\sim$84--85\% because linear hyperplanes cannot untangle overlapping upper-body category manifolds.
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 11: Maximum Margin Kernel Theory
+% -----------------------------------------------------------------------------
+\begin{frame}{9. Non-Linear Kernel Methods: The Mercer Trick}
+  \textbf{The Dual Optimization Formulation:}
+  $$\max_{\boldsymbol{\alpha}} \sum_{i=1}^N \alpha_i - \frac{1}{2} \sum_{i=1}^N \sum_{j=1}^N \alpha_i \alpha_j y_i y_j K(\mathbf{z}_i, \mathbf{z}_j) \quad \text{s.t.} \quad 0 \le \alpha_i \le C, \quad \sum_{i=1}^N \alpha_i y_i = 0$$
+
+  \vskip 0.2cm
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{\textbf{Radial Basis Function (RBF) Kernel}}
+        $$K_{\text{rbf}}(\mathbf{z}_i, \mathbf{z}_j) = \exp\left(-\gamma \|\mathbf{z}_i - \mathbf{z}_j\|^2\right)$$
+        \begin{itemize}
+          \item Infinite-dimensional Hilbert space.
+          \item Strictly local Gaussian similarity.
+          \item Well-conditioned Hessian matrix.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{\textbf{Polynomial Kernel (Degree 3)}}
+        $$K_{\text{poly}}(\mathbf{z}_i, \mathbf{z}_j) = \left(\gamma \mathbf{z}_i^T \mathbf{z}_j + c\right)^3$$
+        \begin{itemize}
+          \item Expands into cubic monomials.
+          \item Captures global multi-feature interactions.
+          \item Highly effective on orthogonal PCA axes.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 12: Tree Ensembles: Random Forest & XGBoost
+% -----------------------------------------------------------------------------
+\begin{frame}{10. Tree-Based Ensembles: Bagging vs. Boosting}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{\textbf{Random Forest (Bagging)}}
+        \begin{itemize}
+          \item \textbf{Mechanism:} Bootstrap aggregation of 100 deep CART trees.
+          \item \textbf{Random Subspace:} Sample $m = \sqrt{84} \approx 9$ features per split.
+          \item \textbf{Variance Reduction:}
+          $$\text{Var}(\bar{T}) = \rho \sigma^2 + \frac{1 - \rho}{B}\sigma^2$$
+          \item \textbf{Test Accuracy: 86.78\%}
+          \item Fit time: \textbf{33.78s} ($n_{\text{jobs}} = -1$).
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{\textbf{XGBoost (Gradient Boosting)}}
+        \begin{itemize}
+          \item \textbf{Mechanism:} Sequential additive optimization minimizing pseudo-residuals:
+          $$f_m(\mathbf{z}) = f_{m-1}(\mathbf{z}) + \eta \cdot h_m(\mathbf{z})$$
+          \item \textbf{Fast Splitting:} Uses histogram binning (`tree\_method=hist`).
+          \item \textbf{Complexity Control:} $L_1, L_2$ leaf penalties.
+          \item \textbf{Test Accuracy: 88.97\%}
+          \item Fit time: \textbf{67.96s}.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 13: 2D Decision Boundary Topologies
+% -----------------------------------------------------------------------------
+\begin{frame}{11. Geometric Decision Surface Comparison (PC1 vs. PC2)}
+  \centering
+  \includegraphics[width=0.96\textwidth, height=0.68\textheight, keepaspectratio]{comparison_2d_decision_boundaries.png}
+  \vskip 0.1cm
+  \footnotesize
+  \begin{columns}[T]
+    \begin{column}{0.32\textwidth}
+      \textbf{Poly SVM (Degree 3):} Smooth, global cubic curvature with wide inflection arcs.
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \textbf{RBF SVM:} Localized, circular Gaussian bubbles wrapping cluster centroids.
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \textbf{Random Forest:} Discontinuous, orthogonal rectangular step partitions.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 14: Grand Master Leaderboard (Table View)
+% -----------------------------------------------------------------------------
+\begin{frame}{12. Comprehensive Statistical Learning Leaderboard}
+  \begin{table}[h]
+    \centering
+    \small
+    \begin{tabular}{lcccc}
+      \toprule
+      \textbf{Model Architecture} & \textbf{Feature Space} & \textbf{Test Accuracy} & \textbf{Fit Time (s)} & \textbf{Rank} \\
+      \midrule
+      \textbf{RBF Kernel SVM} & \textbf{84 PCA Components} & \textbf{90.53\%} & \textbf{91.07s} & \textbf{1} \\
+      \textbf{Polynomial Kernel SVM ($d=3$)} & \textbf{84 PCA Components} & \textbf{90.09\%} & \textbf{93.25s} & \textbf{2} \\
+      \textbf{XGBoost (300 trees)} & 84 PCA Components & 88.97\% & 67.96s & 3 \\
+      \textbf{Random Forest (100 trees)} & 84 PCA Components & 86.78\% & 33.78s & 4 \\
+      \textbf{Logistic Regression (Softmax)} & 84 PCA Components & 85.17\% & 11.15s & 5 \\
+      \textbf{Linear SVM (LinearSVC)} & 84 PCA Components & 84.34\% & 21.91s & 6 \\
+      \bottomrule
+    \end{tabular}
+  \end{table}
+  \vskip 0.2cm
+  \begin{block}{\textbf{The 90\% Milestone Achieved by Both Non-Linear Kernels}}
+    Both \textbf{RBF Kernel SVM (90.53\%)} and \textbf{Polynomial Kernel SVM (90.09\%)} successfully broke the 90\% test accuracy barrier on the full dataset without requiring deep convolutional neural networks.
+  \end{block}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 15: Leaderboard Bar Chart (Dedicated Slide)
+% -----------------------------------------------------------------------------
+\begin{frame}{13. Model Accuracy Comparison Across 10,000 Test Images}
+  \centering
+  \includegraphics[width=0.92\textwidth, height=0.74\textheight, keepaspectratio]{model_benchmark_bar_chart.png}
+  \vskip 0.1cm
+  \small{\textbf{Key Progression:} Linear Classifiers (84.3\%--85.2\%) $\rightarrow$ Ensembles (86.8\%--89.0\%) $\rightarrow$ \textbf{Non-Linear Kernels (90.1\%--90.5\%)}}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 16: Confusion Matrix Heatmap (Dedicated Slide)
+% -----------------------------------------------------------------------------
+\begin{frame}{14. Confusion Matrix: Best Model (RBF Kernel SVM: 90.53\%)}
+  \begin{columns}[c]
+    \begin{column}{0.58\textwidth}
+      \centering
+      \includegraphics[width=\textwidth, height=0.80\textheight, keepaspectratio]{rbf_confusion_matrix.png}
+    \end{column}
+    \begin{column}{0.40\textwidth}
+      \textbf{Diagonal Dominance (9,053 / 10,000 Correct):}
+      \begin{itemize}
+        \item \textbf{Trousers (Class 1):} 981 / 1,000 ($98.1\%$).
+        \item \textbf{Bags (Class 8):} 981 / 1,000 ($98.1\%$).
+        \item \textbf{Sneakers (Class 7):} 964 / 1,000 ($96.4\%$).
+        \item \textbf{Ankle boots (Class 9):} 964 / 1,000 ($96.4\%$).
+        \item \textbf{Sandals (Class 5):} 952 / 1,000 ($95.2\%$).
+        \item \textbf{Dresses (Class 3):} 919 / 1,000 ($91.9\%$).
+      \end{itemize}
+      \vskip 0.1cm
+      \small{\textbf{Key Finding:} Over 70\% of all errors reside in the upper-body garment quad (Classes 0, 2, 4, 6).}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 17: Consistent Per-Class Diagnostics Table (Best Model RBF)
+% -----------------------------------------------------------------------------
+\begin{frame}{15. Per-Class Diagnostics for Best Model (RBF Kernel SVM: 90.53\%)}
+  \begin{table}[h]
+    \centering
+    \footnotesize
+    \begin{tabular}{lcccc}
+      \toprule
+      \textbf{Clothing Category} & \textbf{Precision} & \textbf{Recall} & \textbf{F1-Score} & \textbf{Performance Tier} \\
+      \midrule
+      \textbf{Trouser (Class 1)} & \textbf{0.99} & \textbf{0.98} & \textbf{0.99} & Highest Overall Separation \\
+      \textbf{Bag (Class 8)} & \textbf{0.98} & \textbf{0.98} & \textbf{0.98} & Distinct Shape Profile \\
+      \textbf{Sandal (Class 5)} & \textbf{0.98} & \textbf{0.95} & \textbf{0.97} & Open Footwear Contrast \\
+      \textbf{Ankle boot (Class 9)} & \textbf{0.96} & \textbf{0.96} & \textbf{0.96} & High-Top Collar Isolation \\
+      \textbf{Sneaker (Class 7)} & 0.93 & 0.96 & 0.95 & Athletic Sole Geometry \\
+      \textbf{Dress (Class 3)} & 0.91 & 0.92 & 0.91 & Flared Hemline Isolation \\
+      \textbf{T-shirt/top (Class 0)} & 0.84 & 0.87 & 0.85 & Torso Group \\
+      \textbf{Coat (Class 4)} & 0.84 & 0.87 & 0.85 & Outerwear Group \\
+      \textbf{Pullover (Class 2)} & 0.84 & 0.83 & 0.84 & Heavy Knitted Torso \\
+      \textbf{Shirt (Class 6)} & \textbf{0.77} & \textbf{0.73} & \textbf{0.75} & \textbf{Primary Structural Bottleneck} \\
+      \bottomrule
+    \end{tabular}
+  \end{table}
+  \vskip 0.1cm
+  \centering
+  \footnotesize{\textbf{Macro Average across all 10 classes:} Precision = \textbf{0.91}, Recall = \textbf{0.91}, F1-Score = \textbf{0.91} (Accuracy = \textbf{90.53\%}).}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 18: Percentage Breakdown of the Shirt Confusion Bottleneck
+% -----------------------------------------------------------------------------
+\begin{frame}{16. Percentage Breakdown of the Class 6 (Shirt) Bottleneck}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{\textbf{Exact Percentage Distribution of 1,000 True Shirts}}
+        \begin{itemize}
+          \item \textbf{73.1\% Correctly Classified} (731 / 1,000 Shirts).
+          \item \textbf{26.9\% Total Error Rate} (269 misclassified items):
+          \begin{itemize}
+            \item \textbf{12.6\% misclassified as T-shirt/top (Class 0)} (126 / 1,000)
+            \item \textbf{6.2\% misclassified as Pullover (Class 2)} (62 / 1,000)
+            \item \textbf{5.5\% misclassified as Coat (Class 4)} (55 / 1,000)
+            \item \textbf{2.0\% misclassified as Dress (Class 3)} (20 / 1,000)
+            \item \textbf{0.6\% misclassified as Bag (Class 8)} (6 / 1,000)
+          \end{itemize}
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{alertblock}{\textbf{Statistical Explanation: High-Frequency Filtering}}
+        \begin{itemize}
+          \item A Shirt is defined by \textbf{collar points and buttons} (each 1--2 pixels wide).
+          \item In Euclidean distance $\|\mathbf{z}_i - \mathbf{z}_j\|^2$, 10 button pixels contribute $<1.5\%$ to the total metric sum.
+          \item PCA inherently captures large-scale variance (torso mass, sleeves) while treating 1-pixel button details as low-energy variance.
+        \end{itemize}
+      \end{alertblock}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 19: Computational Efficiency & Tradeoffs
+% -----------------------------------------------------------------------------
+\begin{frame}{17. The Accuracy vs. Computational Complexity Tradeoff}
+  \begin{table}[h]
+    \centering
+    \small
+    \begin{tabular}{lccc}
+      \toprule
+      \textbf{Algorithm} & \textbf{Test Accuracy} & \textbf{Fit Time (60k images)} & \textbf{Inference Speed} \\
+      \midrule
+      \textbf{Logistic Regression} & 85.17\% & \textbf{11.15s} & $\mathcal{O}(k)$ (Instant Dot Product) \\
+      \textbf{Linear SVM} & 84.34\% & 21.91s & $\mathcal{O}(k)$ (Instant Dot Product) \\
+      \textbf{Random Forest} & 86.78\% & 33.78s & $\mathcal{O}(B \cdot d)$ (100 Tree Lookups) \\
+      \textbf{XGBoost} & 88.97\% & 67.96s & $\mathcal{O}(M \cdot d)$ (300 Tree Lookups) \\
+      \textbf{Polynomial SVM} & 90.09\% & 93.25s & $\mathcal{O}(N_{\text{sv}} \cdot k)$ (Dual Kernel Sum) \\
+      \textbf{RBF Kernel SVM} & \textbf{90.53\%} & 91.07s & $\mathcal{O}(N_{\text{sv}} \cdot k)$ (Dual Kernel Sum) \\
+      \bottomrule
+    \end{tabular}
+  \end{table}
+  \vskip 0.2cm
+  \begin{block}{\textbf{The PCA Efficiency Factor}}
+    Training kernel SVMs on raw 784 pixels takes $>15$ minutes and risks memory bottlenecks. Compressing to 84 PCA dimensions provided a \textbf{10.6$\times$ speedup} while unlocking peak \textbf{90.53\%} accuracy!
+  \end{block}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 20: Key Takeaways & Conclusions
+% -----------------------------------------------------------------------------
+\begin{frame}{18. Key Statistical Takeaways \& Project Conclusions}
+  \begin{enumerate}
+    \item \textbf{Linear Classifiers Plateau at 84--85\%:} Image pixel manifolds are fundamentally non-linear; flat hyperplanes cannot untangle upper-body category overlaps.
+    \vskip 0.15cm
+    \item \textbf{PCA Enables Fast Non-Linear Learning:} Reducing dimensions from $784 \rightarrow 84$ preserves 90\% of the variance, eliminates background noise, and makes training 60,000 samples fast.
+    \vskip 0.15cm
+    \item \textbf{RBF Kernel SVM Wins at 90.53\%:} The localized Gaussian template matcher outperformed all models, closely followed by Polynomial SVM (90.09\%) and XGBoost (88.97\%).
+    \vskip 0.15cm
+    \item \textbf{Interpretable Error Geometry:} Error diagnostics confirm that misclassifications are concentrated at the high-frequency collar/button boundary between Shirts and T-shirts.
+  \end{enumerate}
+\end{frame}
+
+% -----------------------------------------------------------------------------
+% SLIDE 22: Q&A / Thank You
+% -----------------------------------------------------------------------------
+\begin{frame}
+  \centering
+  \vfill
+  {\Huge \textbf{Thank You!}}
+  \vfill
+\end{frame}
+
+\end{document}
